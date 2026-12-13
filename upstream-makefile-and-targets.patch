@@ -93,11 +93,11 @@ index 59ac0ee..414db7f 100644
 +
 +//Assign ADC pins and channels
 +#define CURRENT_SENSE_ADC_PIN     	7		//P2.7
-+#define VOLTAGE_SENSE_ADC_PIN      	16		//P2.16
++#define VOLTAGE_SENSE_ADC_PIN      	15		//P2.15 (P2.16/ADC0_A6 not bonded on VFM QFN32; P2.15 = ADC0_A2, pin13)
 +#define SENSE_ADC_PORT 				PORT2
 +
 +#define CURRENT_ADC_CHANNEL         7
-+#define VOLTAGE_ADC_CHANNEL         6
++#define VOLTAGE_ADC_CHANNEL         2
 +#define TEMP_ADC_CHANNEL 			26
 +
  //#define LOOP_FREQUENCY_HZ 10000

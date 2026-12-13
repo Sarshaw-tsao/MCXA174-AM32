@@ -86,7 +86,7 @@ make FRDM_A174    # 需要 arm-none-eabi-gcc；本機沒有，未執行
 
 ## 尚未驗證／開放問題
 
-1. **VFM 接腳打線**：FRDM_A153 相位/ADC/比較器/遙測腳是否全數存在於 VFM 32-pin，未逐腳核對 datasheet pin 表。
+1. **VFM 接腳打線**：2026-12-13 已逐腳核對 datasheet（MCXAP100M180F41 Rev.2 Table 42）：17 支腳中 16 支在 QFN32 有打線且功能對上；電壓感測原 P2_16（ADC0_A6）在 QFN32 未打線，已改 P2_15（pin13，ADC0_A2，VOLTAGE_ADC_CHANNEL 2）。注意 P2_15 與 LED P2_13（pin12）相鄰，分壓走線留意耦合；電流感測 P2_7（pin10）同腳亦為 VREFI，PCB 勿接 VREF。datasheet 已有 Rev.3，Rev.3 是否改 pin 表未確認；改腳後 ADC 通道 2 讀值需台架驗證。
 2. **未編譯、未上板**：需在有 ARM toolchain 的機器上 `make FRDM_A174` 並上板驗證（馬達相位、比較器 BEMF、Dshot 解碼）。
 3. `SYSCON.FROLFDIV` reset 值（假設 ÷1 → CTIMER1/2 來源 12 MHz）；CTIMER1 MUX(0)=FRO_LF_DIV 未以 RM 核對。
 4. SPC `VDD_LVL` 0b10 在 A174 的意義；90 MHz 是否需 OD 電壓（bootloader 移植同樣未確認）。
