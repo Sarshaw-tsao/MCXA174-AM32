@@ -121,6 +121,10 @@ void SystemInit(void)
 void SystemClock_Config(void)
 {
 	//Set VDD_CORE voltage level to 1.1V to set it in Standard Drive mode
+	//NOTE (MCXA174): the A174 header leaves VDD_LVL 0b10 unnamed (A153:
+	//1.1V normal; A174: 0b01 = 1.0V, 0b11 = 1.2V OD). 0b10 is presumed
+	//to still mean 1.1V normal - confirm in the RM. Same caveat as the
+	//MCXA174 bootloader port.
 	modifyReg32(&SPC0->ACTIVE_CFG, SPC_ACTIVE_CFG_CORELDO_VDD_LVL_MASK, SPC_ACTIVE_CFG_CORELDO_VDD_LVL(2));
 
 	//Set VDD_CORE drive strength to normal (1.1V)
@@ -134,12 +138,12 @@ void SystemClock_Config(void)
 
 	//Set flash memory to support higher voltage level and frequency
 	//This sets the number of additional wait-states.
-	//These need to be set according to the set FIRC frequency:
-	//48MHz = 0
-	//64MHz = 0
-	//96MHz = 1
-	//180MHz = 2 (MCXA174, same RWSC as A153 192MHz setting; verify against RM)
-	//Set to 180MHz
+	//These need to be set according to the CPU frequency (A174 SDK
+	//table, over-drive mode): <=36MHz = 0, <=60MHz = 2, <=90MHz = 2,
+	//>90MHz = 4. CPU here is 90MHz (FIRC 180MHz / AHB divider 2, set
+	//below before FIRC is selected as MAIN_CLK), so RWSC(2) is correct.
+	//If the CPU is ever raised to 180MHz, this MUST become RWSC(4).
+	//Same table and value as the MCXA174 bootloader port.
 	modifyReg32(&FMU0->FCTRL, FMU_FCTRL_RWSC_MASK, FMU_FCTRL_RWSC(2));
 
 	//Set SRAM to support higher voltage levels

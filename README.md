@@ -88,9 +88,9 @@ make FRDM_A174    # 需要 arm-none-eabi-gcc；本機沒有，未執行
 
 1. **VFM 接腳打線**：2026-12-13 已逐腳核對 datasheet（MCXAP100M180F41 Rev.2 Table 42）：17 支腳中 16 支在 QFN32 有打線且功能對上；電壓感測原 P2_16（ADC0_A6）在 QFN32 未打線，已改 P2_15（pin13，ADC0_A2，VOLTAGE_ADC_CHANNEL 2）。注意 P2_15 與 LED P2_13（pin12）相鄰，分壓走線留意耦合；電流感測 P2_7（pin10）同腳亦為 VREFI，PCB 勿接 VREF。datasheet 已有 Rev.3，Rev.3 是否改 pin 表未確認；改腳後 ADC 通道 2 讀值需台架驗證。
 2. **未編譯、未上板**：需在有 ARM toolchain 的機器上 `make FRDM_A174` 並上板驗證（馬達相位、比較器 BEMF、Dshot 解碼）。
-3. `SYSCON.FROLFDIV` reset 值（假設 ÷1 → CTIMER1/2 來源 12 MHz）；CTIMER1 MUX(0)=FRO_LF_DIV 未以 RM 核對。
+3. `SYSCON.FROLFDIV`：2026-12-14 起 timers.c 已明確設定 ÷1（CTIMER1/2 來源 12 MHz），不再依賴 reset 值，與 bootloader 移植對齊；CTIMER1 MUX(0)=FRO_LF_DIV 仍未以 RM 核對。
 4. SPC `VDD_LVL` 0b10 在 A174 的意義；90 MHz 是否需 OD 電壓（bootloader 移植同樣未確認）。
-5. FMU `RWSC(2)` 在 180 MHz FIRC 下是否足夠（需核對 RM wait-state 表）。
+5. FMU `RWSC(2)`：判準為 CPU 頻率（90 MHz，FIRC 180/AHB÷2），依 A174 SDK 表 ≤90 MHz 用 2，正確；若升 CPU 至 180 MHz 必須改 `RWSC(4)`（2026-12-14 註解已對齊 bootloader 移植）。
 6. `ic_timer_prescaler = CPU_FREQUENCY_MHZ/5`（=18）與 Dshot 偵測門檻需台架校準。
 7. MBC/GLIKEY flash-RWX workaround 在 A174 是否需要（同 bootloader 移植開放問題）。
 8. `MCXA174.svd` 未附（a153 有 4 MB svd）；`openocd.cfg` 的 `target/mcx_a174.cfg` 未確認存在。

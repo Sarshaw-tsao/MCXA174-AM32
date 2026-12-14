@@ -125,8 +125,14 @@ void initComTimer(void)
 	//Release peripherals from reset
 	modifyReg32(&MRCC0->MRCC_GLB_RST0, MRCC_MRCC_GLB_RST0_CTIMER1_MASK, MRCC_MRCC_GLB_RST0_CTIMER1(1));
 
-	//Select functional clock for CTIMER1 to FRO_LF_DIV clock (MCXA174 MUX(0);
-	//FRO12M/(FROLFDIV+1), FROLFDIV reset assumed /1 - verify)
+	//Select functional clock for CTIMER1 to FRO_LF_DIV clock (MCXA174 MUX(0)
+	//is FRO12M/(FROLFDIV+1), not FRO_12M as on MCXA153). Set FROLFDIV
+	//explicitly to /1 (12MHz) instead of relying on its reset value,
+	//matching the MCXA174 bootloader port; SIRC is enabled in
+	//SystemClock_Config().
+	modifyReg32(&SYSCON->FROLFDIV,
+			SYSCON_FROLFDIV_DIV_MASK | SYSCON_FROLFDIV_HALT_MASK,
+			SYSCON_FROLFDIV_DIV(0));
 	modifyReg32(&MRCC0->MRCC_CTIMER1_CLKSEL, MRCC_MRCC_CTIMER1_CLKSEL_MUX_MASK, MRCC_MRCC_CTIMER1_CLKSEL_MUX(0));
 
 	//Enable CTIMER1 timer
@@ -169,8 +175,13 @@ void initIntervalTimer(void)
 	//Release peripherals from reset
 	modifyReg32(&MRCC0->MRCC_GLB_RST0, MRCC_MRCC_GLB_RST0_CTIMER2_MASK, MRCC_MRCC_GLB_RST0_CTIMER2(1));
 
-	//Select functional clock for CTIMER2 to FRO_LF_DIV clock (MCXA174 MUX(0);
-	//FRO12M/(FROLFDIV+1), FROLFDIV reset assumed /1 - verify)
+	//Select functional clock for CTIMER2 to FRO_LF_DIV clock (MCXA174 MUX(0)
+	//is FRO12M/(FROLFDIV+1)). FROLFDIV is set explicitly to /1 in
+	//initComTimer(); set it again here so this timer does not depend on
+	//init order or on the divider reset value.
+	modifyReg32(&SYSCON->FROLFDIV,
+			SYSCON_FROLFDIV_DIV_MASK | SYSCON_FROLFDIV_HALT_MASK,
+			SYSCON_FROLFDIV_DIV(0));
 	modifyReg32(&MRCC0->MRCC_CTIMER2_CLKSEL, MRCC_MRCC_CTIMER2_CLKSEL_MUX_MASK, MRCC_MRCC_CTIMER2_CLKSEL_MUX(0));
 
 	//Enable CTIMER2 timer
