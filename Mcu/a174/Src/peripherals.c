@@ -114,23 +114,23 @@ void SystemInit(void)
 }
 
 /*
- * @brief 	Configures the core voltage to 1.1V. Sets the Fast Internal Reference Clock (FIRC) to 180MHz (MCXA174 FREQ_SEL(7)=180MHz; options are 45/60/90/180).
+ * @brief 	Configures the core voltage to 1.2V OD. Sets the Fast Internal Reference Clock (FIRC) to 180MHz (MCXA174 FREQ_SEL(7)=180MHz; options are 45/60/90/180).
  * 			Sets MUX to select FIRC as MAIN_CLK. Sets system clock divider to /2, so CPU_CLK and SYSTEM_CLK are 90MHz.
  * 			Also enables SIRC so 12MHz and 1MHz can be sourced to peripherals.
  */
 void SystemClock_Config(void)
 {
-	//Set VDD_CORE voltage level to 1.1V to set it in Standard Drive mode
-	//NOTE (MCXA174): the A174 header leaves VDD_LVL 0b10 unnamed (A153:
-	//1.1V normal; A174: 0b01 = 1.0V, 0b11 = 1.2V OD). 0b10 is presumed
-	//to still mean 1.1V normal - confirm in the RM. Same caveat as the
-	//MCXA174 bootloader port.
-	modifyReg32(&SPC0->ACTIVE_CFG, SPC_ACTIVE_CFG_CORELDO_VDD_LVL_MASK, SPC_ACTIVE_CFG_CORELDO_VDD_LVL(2));
+	//Set VDD_CORE to 1.2V over-drive (VDD_LVL 0b11)
+	//NOTE (MCXA174): RM Rev.2 ACTIVE_CFG CORELDO_VDD_LVL 0b10 is
+	//Reserved (0b01=1.0V, 0b11=1.2V OD). NXP FRDM-MCXA174 SDK
+	//clock_config uses voltage_1v2 / kSPC_CoreLDO_OverDriveVoltage
+	//even for its 90MHz config, so use 0b11 here too.
+	modifyReg32(&SPC0->ACTIVE_CFG, SPC_ACTIVE_CFG_CORELDO_VDD_LVL_MASK, SPC_ACTIVE_CFG_CORELDO_VDD_LVL(3));
 
-	//Set VDD_CORE drive strength to normal (1.1V)
+	//Set VDD_CORE drive strength to normal
 	modifyReg32(&SPC0->ACTIVE_CFG, SPC_ACTIVE_CFG_CORELDO_VDD_DS_MASK, SPC_ACTIVE_CFG_CORELDO_VDD_DS(1));
 
-	//Wait for the SPC to finish its transition to 1.1V, i.e. SPC is not busy
+	//Wait for the SPC to finish its transition to 1.2V OD, i.e. SPC is not busy
 	while ((SPC0->SC & SPC_SC_BUSY_MASK) >> SPC_SC_BUSY_SHIFT) {
 		//Do nothing
 		__asm volatile ("nop");
@@ -147,7 +147,9 @@ void SystemClock_Config(void)
 	modifyReg32(&FMU0->FCTRL, FMU_FCTRL_RWSC_MASK, FMU_FCTRL_RWSC(2));
 
 	//Set SRAM to support higher voltage levels
-	modifyReg32(&SPC0->SRAMCTL, SPC_SRAMCTL_VSM_MASK, SPC_SRAMCTL_VSM(2));
+	//SRAMCTL VSM 0b10 is also Reserved (RM Rev.2); 0b11 = 1.2V,
+	//matching SDK kSPC_sramOperateAt1P2V.
+	modifyReg32(&SPC0->SRAMCTL, SPC_SRAMCTL_VSM_MASK, SPC_SRAMCTL_VSM(3));
 
 	//Request SRAM voltage update
 	modifyReg32(&SPC0->SRAMCTL, SPC_SRAMCTL_REQ_MASK, SPC_SRAMCTL_REQ(1));

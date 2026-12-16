@@ -84,14 +84,71 @@ make FRDM_A174    # 需要 arm-none-eabi-gcc；本機沒有，未執行
 - 改寫檔案無殘留功能性 `MCXA153`/`A153`/`SYSTICK_CLKDIV` 引用（僅註解說明）。
 - `arm-none-eabi-gcc` 不存在——**未執行編譯**。
 
+## DroneCAN 介面（pin allocation 與硬體定義，2026-12-14）
+
+MCXA174 有 **1 組 FlexCAN（CAN0，支援 CAN FD）**；DroneCAN 跑 **classic CAN 2.0B、1 Mbit/s**，
+不使用 CAN FD。本節只定義腳位與硬體介面，**韌體 DroneCAN 協定尚未實作**（見開放問題 10）。
+
+### FlexCAN 腳位選項查證（datasheet MCXAP100M180F41 Rev.2 Table 42）
+
+CAN0_TXD / CAN0_RXD 全部為 ALT11，各有 5 個 pinmux 選項：
+
+| 訊號 | 腳位 | QFN32 pin | ALT | 與現有分配關係 |
+|---|---|---|---|---|
+| CAN0_TXD | P1_10 | --（未打線） | ALT11 | 不可用 |
+| CAN0_TXD | P1_13 | --（未打線） | ALT11 | 不可用 |
+| CAN0_TXD | P1_6 | --（未打線） | ALT11 | 不可用 |
+| CAN0_TXD | P1_2 | 31 | ALT11 | 衝突：DSHOT 輸入 |
+| CAN0_TXD | P2_13 | 12 | ALT11 | 衝突：LED |
+| CAN0_RXD | P1_11 | --（未打線） | ALT11 | 不可用 |
+| CAN0_RXD | P1_12 | --（未打線） | ALT11 | 不可用 |
+| CAN0_RXD | P1_7 | --（未打線） | ALT11 | 不可用 |
+| CAN0_RXD | P1_3 | 32 | ALT11 | 衝突：Comparator C |
+| CAN0_RXD | P2_12 | 11 | ALT11 | 衝突：LED |
+
+來源：https://www.datasheets.com/nxp/mcxa173vlf/datasheet.pdf （Rev.2 Table 42，2026-12-14 查閱；
+datasheet 已有 Rev.3，Rev.3 是否改 pin 表**未確認**）。
+
+**結論：VFM 上沒有與現有分配不衝突的 CAN 腳位組合。** QFN32 有打線的 TX 只剩 P1_2（DSHOT）與
+P2_13（LED），RX 只剩 P1_3（Comparator C）與 P2_12（LED）；DSHOT 與比較器不可犧牲。
+
+### 建議取捨（待 KKo 定案，尚未改韌體分配）
+
+- **方案 A（建議）**：LED 讓出 P2_12/P2_13 給 CAN——**CAN_RX = P2_12（pin11，ALT11）、
+  CAN_TX = P2_13（pin12，ALT11）**，兩腳相鄰、走線短。LED 可搬到空腳 P3_27（pin17）/P3_28（pin16）
+  （5V tolerant GPIO）或 P2_17（pin14），或取消一顆 LED；搬移需同步改 targets.h LED 定義。
+  注意 P2_13（pin12）與電壓感測 P2_15（pin13）相鄰，CAN_TX 走線留意與分壓節點耦合。
+- 方案 B：維持 LED、放棄 DroneCAN（或改用 UART 橋接，非原生 CAN）。
+- 不建議：佔用 SWD（P0_0/P0_1，pin25/26）、RESET（P1_29，pin3）、ISP 入口（P3_29，pin15）——
+  且這些腳也沒有 CAN ALT 功能，技術上不可行。
+
+### 硬體介面定義
+
+- **CAN transceiver**：外接，需求 3.3V 邏輯相容、速率 ≥1 Mbit/s、具 TXD dominant timeout 保護尤佳。
+  建議料號等級（**提案，未確認**）：TJA1051T/3（5V 供電、3.3V 邏輯）或 SN65HVD23x（3.3V 供電）；
+  選型須核對供電規劃與封裝面積。
+- **終端電阻**：120 Ω，跳線或 0 Ω 電阻選配，**預設不裝/關閉**，僅在 ESC 位於 CAN bus 末端時啟用
+  （DroneCAN 菊鏈中段節點不加終端）。
+- **保護**：CAN_H/CAN_L 對地 TVS/ESD 保護（如 PESD1CAN 等級，**提案，未確認**），
+  視環境加共模電感；保護元件靠近連接器放置。
+- **連接器**：JST-GH 4-pin 雙菊鏈（與雲台 DroneCAN 設計一致）：5V、CAN_H、CAN_L、GND；
+  進出各一顆，bus 直通。
+- **供電**：transceiver 由板上電源供電（依料號 3.3V 或 5V rail）；連接器 5V 僅供邏輯/周邊，
+  加二極體 OR 或限流，**不得回灌飛控或電池母線**；馬達電源與 CAN 邏輯地共地、走線分離。
+- **韌體待辦**：FlexCAN 驅動初始化（classic CAN 1 Mbit/s、位元時序依實際 CAN 時脈來源計算）、
+  DroneCAN 協定堆疊（節點 ID 分配、ESC 狀態/命令訊息）、與 DSHOT 輸入的仲裁（雙輸入來源切換與失效保護）。
+
 ## 尚未驗證／開放問題
 
 1. **VFM 接腳打線**：2026-12-13 已逐腳核對 datasheet（MCXAP100M180F41 Rev.2 Table 42）：17 支腳中 16 支在 QFN32 有打線且功能對上；電壓感測原 P2_16（ADC0_A6）在 QFN32 未打線，已改 P2_15（pin13，ADC0_A2，VOLTAGE_ADC_CHANNEL 2）。注意 P2_15 與 LED P2_13（pin12）相鄰，分壓走線留意耦合；電流感測 P2_7（pin10）同腳亦為 VREFI，PCB 勿接 VREF。datasheet 已有 Rev.3，Rev.3 是否改 pin 表未確認；改腳後 ADC 通道 2 讀值需台架驗證。
 2. **未編譯、未上板**：需在有 ARM toolchain 的機器上 `make FRDM_A174` 並上板驗證（馬達相位、比較器 BEMF、Dshot 解碼）。
 3. `SYSCON.FROLFDIV`：2026-12-14 起 timers.c 已明確設定 ÷1（CTIMER1/2 來源 12 MHz），不再依賴 reset 值，與 bootloader 移植對齊；CTIMER1 MUX(0)=FRO_LF_DIV 仍未以 RM 核對。
-4. SPC `VDD_LVL` 0b10 在 A174 的意義；90 MHz 是否需 OD 電壓（bootloader 移植同樣未確認）。
+4. ~~SPC `VDD_LVL` 0b10 在 A174 的意義~~——已解決（2026-12-16）：RM Rev.2 明寫 Reserved，已改 0b11＝1.2 V OD（SRAM VSM 同步改 0b11），對齊 NXP FRDM-MCXA174 SDK `clock_config.c`（含 90 MHz 設定皆 1.2 V OD）；bootloader 移植同步修正。1.0 V 在 90 MHz 是否足夠未證明。未編譯、未上板。
 5. FMU `RWSC(2)`：判準為 CPU 頻率（90 MHz，FIRC 180/AHB÷2），依 A174 SDK 表 ≤90 MHz 用 2，正確；若升 CPU 至 180 MHz 必須改 `RWSC(4)`（2026-12-14 註解已對齊 bootloader 移植）。
 6. `ic_timer_prescaler = CPU_FREQUENCY_MHZ/5`（=18）與 Dshot 偵測門檻需台架校準。
 7. MBC/GLIKEY flash-RWX workaround 在 A174 是否需要（同 bootloader 移植開放問題）。
 8. `MCXA174.svd` 未附（a153 有 4 MB svd）；`openocd.cfg` 的 `target/mcx_a174.cfg` 未確認存在。
 9. 上板第一次 flash erase 前先讀 `ROMAPI_GetVersion()` / `FLASH_GetProperty` 核對回值（同 bootloader 建議）。
+10. **DroneCAN**：腳位取捨方案 A（LED 讓出 P2_12/P2_13、LED 搬 P3_27/P3_28 或取消）待 KKo 定案；
+    定案後需改 targets.h（CAN 腳位/LED 搬移）、實作 FlexCAN 驅動與 DroneCAN 協定堆疊、
+    DSHOT 與 DroneCAN 雙輸入仲裁；transceiver 料號未確認。
