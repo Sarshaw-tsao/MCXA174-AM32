@@ -2,8 +2,9 @@
 
 AM32 韌體（非 bootloader）移植到 NXP MCXA174 **VFM（32-pin HPQFN）**，接腳比照 MCXA153 版本（FRDM_A153 目標）。
 
-> ⚠️ **尚未編譯、尚未上硬體驗證。** 本機沒有 `arm-none-eabi-gcc`（依任務要求不安裝），
-> 以下皆為靜態對照與檢查結果，不是實測結論。Bootloader 對應移植見
+> ⚠️ **尚未完整建置、尚未上硬體驗證。** 本機沒有 `arm-none-eabi-gcc`（依任務要求不安裝）；
+> 2026-12-16 已做 clang 部分編譯檢查（13 檔通過，見 `CLANG_PARTIAL_COMPILE_CHECK.md`），
+> 但上游 main.c 未編譯、未連結。以下其餘皆為靜態對照與檢查結果，不是實測結論。Bootloader 對應移植見
 > [Sarshaw-tsao/am32-mcxa174-](https://github.com/Sarshaw-tsao/am32-mcxa174-)。
 
 ## 上游基礎
@@ -44,7 +45,7 @@ upstream-makefile-and-targets.patch  Makefile 加 A174；Inc/targets.h 加 FRDM_
                                    與 HARDWARE_GROUP_NXP_MCXA174 / MCU_A174 區塊
 ```
 
-共 84 個檔案（含本 README）。
+共 85 個檔案（含本 README 與 `CLANG_PARTIAL_COMPILE_CHECK.md`）。
 
 ## 與 a153 版的差異（實質修改）
 
@@ -74,15 +75,25 @@ git apply <本目錄>/upstream-makefile-and-targets.patch
 make FRDM_A174    # 需要 arm-none-eabi-gcc；本機沒有，未執行
 ```
 
-## 靜態驗證結果（已執行，非編譯）
+## 靜態驗證與 clang 部分編譯檢查（2026-12-16 更新）
 
 - `upstream-makefile-and-targets.patch` 對乾淨上游檔案（Makefile、Inc/targets.h @ e4c5c23c）
   `git apply --check` 通過且實際套用成功；套用後含 `FRDM_A174` 目標與 Makefile `A174`。
+- **targets.h bug 修正（2026-12-16）**：原 patch 把 `#ifdef MCU_A174` 巢狀在 `#ifdef MCU_A153`
+  內共用 timer/DMA 定義、整段只有一個 `#endif`（unterminated conditional，FRDM_A174 建置
+  必失敗），且 `TIM1_AUTORELOAD 8000` 為 A153 值（PWM 22.5 kHz）。修正版改共用段
+  `#if defined(MCU_A153) || defined(MCU_A174)`，`CPU_FREQUENCY_MHZ`（A174=90）與
+  `TIM1_AUTORELOAD`（A174=7500，維持 24 kHz）依 MCU 分流；詳見 `CLANG_PARTIAL_COMPILE_CHECK.md`。
+- **clang 部分編譯檢查（2026-12-16）**：本機 clang 23.1.8，`--target=arm-none-eabi
+  -mcpu=cortex-m33 -Wall -Wextra`；12 支 Src + system_MCXA174.c 共 **13 檔全數通過無警告**。
+  startup_mcxa174.c（naked 內含 C 陳述句）與 semihost_hardfault.c（`.syntax divided`）
+  被 clang 拒絕，屬 clang/GCC 相容性（同 bootloader 檢查），非已證實 bug。
+  仍非完整建置：上游 Src/main.c 未編譯、未連結、未上板。
 - Inc/Src 引用的 342 個周邊識別字逐一對照 vendored A174 標頭：修正 MRCC 搬家
   （PORT/GPIO/ADC/CMP/DMA）後無缺失（剩餘為 struct 成員名與 targets.h 定義，皆已確認存在）。
 - Linker 位址：app 0x4000、EEPROM 0xE000、SRAM 0xC000、SRAMX1 0x2000，與 bootloader 版一致。
 - 改寫檔案無殘留功能性 `MCXA153`/`A153`/`SYSTICK_CLKDIV` 引用（僅註解說明）。
-- `arm-none-eabi-gcc` 不存在——**未執行編譯**。
+- `arm-none-eabi-gcc` 不存在——**未執行完整建置**（clang 部分編譯檢查見上）。
 
 ## DroneCAN 介面（pin allocation 與硬體定義，2026-12-14）
 
@@ -141,9 +152,11 @@ P2_13（LED），RX 只剩 P1_3（Comparator C）與 P2_12（LED）；DSHOT 與�
 ## 尚未驗證／開放問題
 
 1. **VFM 接腳打線**：2026-12-13 已逐腳核對 datasheet（MCXAP100M180F41 Rev.2 Table 42）：17 支腳中 16 支在 QFN32 有打線且功能對上；電壓感測原 P2_16（ADC0_A6）在 QFN32 未打線，已改 P2_15（pin13，ADC0_A2，VOLTAGE_ADC_CHANNEL 2）。注意 P2_15 與 LED P2_13（pin12）相鄰，分壓走線留意耦合；電流感測 P2_7（pin10）同腳亦為 VREFI，PCB 勿接 VREF。datasheet 已有 Rev.3，Rev.3 是否改 pin 表未確認；改腳後 ADC 通道 2 讀值需台架驗證。
-2. **未編譯、未上板**：需在有 ARM toolchain 的機器上 `make FRDM_A174` 並上板驗證（馬達相位、比較器 BEMF、Dshot 解碼）。
+2. **未完整建置、未上板**：clang 部分編譯檢查 13 檔通過（2026-12-16，見
+   `CLANG_PARTIAL_COMPILE_CHECK.md`）；仍需在有 ARM toolchain 的機器上 `make FRDM_A174`
+   完整建置/連結並上板驗證（馬達相位、比較器 BEMF、Dshot 解碼）。
 3. `SYSCON.FROLFDIV`：2026-12-14 起 timers.c 已明確設定 ÷1（CTIMER1/2 來源 12 MHz），不再依賴 reset 值，與 bootloader 移植對齊；CTIMER1 MUX(0)=FRO_LF_DIV 仍未以 RM 核對。
-4. ~~SPC `VDD_LVL` 0b10 在 A174 的意義~~——已解決（2026-12-16）：RM Rev.2 明寫 Reserved，已改 0b11＝1.2 V OD（SRAM VSM 同步改 0b11），對齊 NXP FRDM-MCXA174 SDK `clock_config.c`（含 90 MHz 設定皆 1.2 V OD）；bootloader 移植同步修正。1.0 V 在 90 MHz 是否足夠未證明。未編譯、未上板。
+4. ~~SPC `VDD_LVL` 0b10 在 A174 的意義~~——已解決（2026-12-16）：RM Rev.2 明寫 Reserved，已改 0b11＝1.2 V OD（SRAM VSM 同步改 0b11），對齊 NXP FRDM-MCXA174 SDK `clock_config.c`（含 90 MHz 設定皆 1.2 V OD）；bootloader 移植同步修正。1.0 V 在 90 MHz 是否足夠未證明。未完整建置、未上板。
 5. FMU `RWSC(2)`：判準為 CPU 頻率（90 MHz，FIRC 180/AHB÷2），依 A174 SDK 表 ≤90 MHz 用 2，正確；若升 CPU 至 180 MHz 必須改 `RWSC(4)`（2026-12-14 註解已對齊 bootloader 移植）。
 6. `ic_timer_prescaler = CPU_FREQUENCY_MHZ/5`（=18）與 Dshot 偵測門檻需台架校準。
 7. MBC/GLIKEY flash-RWX workaround 在 A174 是否需要（同 bootloader 移植開放問題）。
